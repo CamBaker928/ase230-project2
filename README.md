@@ -142,3 +142,9 @@ Course repository: https://github.com/nkuase/ase230
 ## AI Assistance
 
 I used Claude to help with troubleshooting.
+
+## Project Links
+
+- Code repository: https://github.com/CamBaker928/ase230-project2
+- Hugo repository: https://github.com/CamBaker928/cambaker928.github.io
+- Published website: https://cambaker928.github.io/
