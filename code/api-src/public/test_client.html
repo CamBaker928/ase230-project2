@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<!--
+    Sports Card API Test Client
+    Cameron Baker
+    Based on the Module 2 Bearer Token API testing example.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Sports Card API Test Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+        th, td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #eee;
+        }
+        .pass {
+            color: green;
+        }
+        .fail {
+            color: red;
+        }
+        button {
+            padding: 10px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Sports Card API Test Client</h1>
+    <p>Tests the players, cards and bearer token API endpoints.</p>
+
+    <button id="run" onclick="runTests()">Run All Tests</button>
+    <h2 id="summary">No tests run yet.</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Expected Status</th>
+                <th>Actual Status</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody id="results"></tbody>
+    </table>
+
+    <script>
+        let passed = 0;
+        let failed = 0;
+
+        // Send a request and compare the HTTP status
+        async function check(name, expected, method, path, data, token) {
+            const headers = {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            };
+
+            if (token) {
+                headers['Authorization'] = 'Bearer ' + token;
+            }
+
+            const options = {
+                method: method,
+                headers: headers
+            };
+
+            if (data !== null) {
+                options.body = JSON.stringify(data);
+            }
+
+            const response = await fetch('/api' + path, options);
+            const result = await response.json();
+            const success = response.status === expected;
+
+            if (success) {
+                passed++;
+            } else {
+                failed++;
+            }
+
+            const row = document.getElementById('results').insertRow();
+
+            row.insertCell().textContent = name;
+            row.insertCell().textContent = expected;
+            row.insertCell().textContent = response.status;
+
+            const cell = row.insertCell();
+            cell.textContent = success ? 'PASS' : 'FAIL';
+            cell.className = success ? 'pass' : 'fail';
+
+            return result;
+        }
+
+        async function runTests() {
+            passed = 0;
+            failed = 0;
+
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('summary').textContent = 'Running tests...';
+            document.getElementById('run').disabled = true;
+
+            try {
+                // Player tests
+                await check('Get players', 200, 'GET', '/players', null);
+
+                const player = await check(
+                    'Create player', 201, 'POST', '/players',
+                    {
+                        name: 'Browser Test Player',
+                        sport: 'Basketball',
+                        team: 'Test Team'
+                    }
+                );
+
+                const playerId = player.data.id;
+
+                await check('Get player', 200, 'GET',
+                    '/players/' + playerId, null);
+
+                await check('Update player', 200, 'PUT',
+                    '/players/' + playerId, {team: 'Updated Team'});
+
+                await check('Invalid player data', 422, 'POST',
+                    '/players', {});
+
+                // Card tests
+                await check('Get cards', 200, 'GET', '/cards', null);
+
+                const card = await check(
+                    'Create card', 201, 'POST', '/cards',
+                    {
+                        player_id: playerId,
+                        brand: 'Topps',
+                        year: 2020,
+                        card_number: 'T1',
+                        card_condition: 'Good'
+                    }
+                );
+
+                const cardId = card.data.id;
+
+                await check('Get card', 200, 'GET',
+                    '/cards/' + cardId, null);
+
+                await check('Update card', 200, 'PUT',
+                    '/cards/' + cardId, {card_condition: 'Excellent'});
+
+                await check('Invalid card data', 422, 'POST',
+                    '/cards', {});
+
+                // Login and save the bearer token
+                await check('Incorrect login', 401, 'POST', '/login',
+                    {
+                        email: 'student@university.edu',
+                        password: 'wrong'
+                    });
+
+                const login = await check(
+                    'Correct login', 200, 'POST', '/login',
+                    {
+                        email: 'student@university.edu',
+                        password: 'student123'
+                    }
+                );
+
+                const token = login.token;
+
+                if (!token) {
+                    throw new Error('Login did not return a token.');
+                }
+
+                // Protected user route
+                await check('Get user without token', 401,
+                    'GET', '/me', null);
+
+                await check('Get user with invalid token', 401,
+                    'GET', '/me', null, 'invalid');
+
+                await check('Get user with valid token', 200,
+                    'GET', '/me', null, token);
+
+                // Protected delete routes
+                await check('Delete player without token', 401,
+                    'DELETE', '/players/' + playerId, null);
+
+                await check('Delete player with invalid token', 401,
+                    'DELETE', '/players/' + playerId, null, 'invalid');
+
+                await check('Delete player who has cards', 409,
+                    'DELETE', '/players/' + playerId, null, token);
+
+                await check('Delete card without token', 401,
+                    'DELETE', '/cards/' + cardId, null);
+
+                await check('Delete card with invalid token', 401,
+                    'DELETE', '/cards/' + cardId, null, 'invalid');
+
+                // Delete the card before deleting the player
+                await check('Delete card with valid token', 200,
+                    'DELETE', '/cards/' + cardId, null, token);
+
+                await check('Get deleted card', 404,
+                    'GET', '/cards/' + cardId, null);
+
+                await check('Delete player with valid token', 200,
+                    'DELETE', '/players/' + playerId, null, token);
+
+                await check('Get deleted player', 404,
+                    'GET', '/players/' + playerId, null);
+
+                // Logout and check that the token no longer works
+                await check('Logout without token', 401,
+                    'POST', '/logout', null);
+
+                await check('Logout with invalid token', 401,
+                    'POST', '/logout', null, 'invalid');
+
+                await check('Logout with valid token', 200,
+                    'POST', '/logout', null, token);
+
+                await check('Use token after logout', 401,
+                    'GET', '/me', null, token);
+
+                document.getElementById('summary').textContent =
+                    'Passed: ' + passed + ' | Failed: ' + failed;
+
+            } catch (error) {
+                document.getElementById('summary').textContent =
+                    'Tests stopped: ' + error.message +
+                    ' | Passed: ' + passed + ' | Failed: ' + failed;
+            } finally {
+                document.getElementById('run').disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
